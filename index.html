@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BCP – Benin Consular Portal | Système Complet V2</title>
+    <script src="https://cdn.tailwindcss.com">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js">
+    </script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+    </script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        benin: { green: '#008751', red: '#E11B22', yellow: '#FCD116', gold: '#D4A017', dark: '#1a3a2a', light: '#f0f7f2' }
+                    },
+                    fontFamily: { display: ['Georgia', 'Cambria', 'serif'], body: ['Inter', 'Segoe UI', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        @keyframes fadeInUp { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:translateY(0); } }
+        @keyframes pulseDot { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.5); opacity:0.7; } }
+        @keyframes drawLine { from { width:0; } to { width:100%; } }
+        @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-8px); } }
+        @keyframes glow { 0%,100% { box-shadow:0 0 5px rgba(0,135,81,0.3); } 50% { box-shadow:0 0 25px rgba(0,135,81,0.6); } }
+        @keyframes spin { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+        @keyframes heartbeat { 0%,100% { transform:scale(1); } 50% { transform:scale(1.1); } }
+        @keyframes slideInRight { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:translateX(0); } }
+        @keyframes scanLine { 0% { top:0; } 100% { top:100%; } }
+        @keyframes successPulse { 0% { box-shadow:0 0 0 0 rgba(0,135,81,0.7); } 70% { box-shadow:0 0 0 20px rgba(0,135,81,0); } 100% { box-shadow:0 0 0 0 rgba(0,135,81,0); } }
+        .animate-fade-up { animation: fadeInUp 0.8s ease forwards; }
+        .animate-float { animation: float 3s ease-in-out infinite; }
+        .animate-glow { animation: glow 2s ease-in-out infinite; }
+        .animate-heartbeat { animation: heartbeat 1.5s infinite; }
+        .dot-pulse { animation: pulseDot 2s infinite; }
+        .line-draw { animation: drawLine 1.2s ease forwards; }
+        .slide-right { animation: slideInRight 0.6s ease forwards; }
+        .success-glow { animation: successPulse 2s infinite; }
+        .stagger-1 { animation-delay:0.1s; opacity:0; }
+        .stagger-2 { animation-delay:0.2s; opacity:0; }
+        .stagger-3 { animation-delay:0.3s; opacity:0; }
+        .stagger-4 { animation-delay:0.4s; opacity:0; }
+        .stagger-5 { animation-delay:0.5s; opacity:0; }
+        .stagger-6 { animation-delay:0.6s; opacity:0; }
+        .stagger-7 { animation-delay:0.7s; opacity:0; }
+        html { scroll-behavior: smooth; }
+        .card-hover { transition: all 0.3s cubic-bezier(0.25,0.46,0.45,0.94); }
+        .card-hover:hover { transform:translateY(-5px); box-shadow:0 20px 40px rgba(0,0,0,0.08); }
+        .btn-primary { transition: all 0.3s ease; cursor:pointer; }
+        .btn-primary:hover { transform:translateY(-2px); box-shadow:0 8px 25px rgba(0,135,81,0.3); }
+        .btn-urgent { transition: all 0.3s ease; cursor:pointer; }
+        .btn-urgent:hover { transform:scale(1.05); box-shadow:0 0 30px rgba(225,27,34,0.5); }
+        .modal-overlay { backdrop-filter: blur(4px); }
+        .flag-bar { display:flex; height:4px; }
+        .flag-bar span { flex:1; }
+        .tab-btn { transition:all 0.3s ease; cursor:pointer; padding-bottom:12px; }
+        .tab-btn.active { border-bottom:3px solid #008751; color:#008751; font-weight:600; }
+        .tab-btn:not(.active) { color:#6b7280; border-bottom:3px solid transparent; }
+        .tab-btn:not(.active):hover { color:#374151; }
+        .camera-container { position:relative; display:inline-block; border-radius:12px; overflow:hidden; }
+        .scan-overlay { position:absolute; top:0; left:0; right:0; height:4px; background:linear-gradient(90deg, transparent, #008751, transparent); animation:scanLine 2s linear infinite; z-index:10; }
+        #video { border-radius:12px; width:100%; max-width:480px; transform:scaleX(-1); }
+        #map { height:350px; border-radius:12px; z-index:1; }
+        .fingerprint-scanner { width:100%; height:60px; background:linear-gradient(135deg,#1a3a2a,#008751); border-radius:8px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all 0.3s; }
+        .fingerprint-scanner:hover { transform:scale(1.02); box-shadow:0 0 30px rgba(0,135,81,0.4); }
+        .fingerprint-icon { font-size:32px; animation:pulseDot 2s infinite; }
+        .chat-container { max-height:300px; overflow-y:auto; }
+        .chat-msg { animation:slideInRight 0.3s ease; }
+        .qr-card { background:white; padding:12px; border-radius:12px; text-align:center; }
+        .qr-code { width:120px; height:120px; margin:0 auto; background:linear-gradient(135deg,#00875120,#00875140); display:flex; align-items:center; justify-content:center; border-radius:8px; }
+        .notif-badge { position:absolute; top:-5px; right:-5px; background:#E11B22; color:white; border-radius:50%; width:20px; height:20px; font-size:10px; display:flex; align-items:center; justify-content:center; font-weight:bold; }
+        #loadingScreen { transition:opacity 0.6s ease; }
+        .status-alert { border-left:4px solid #f59e0b; }
+        .status-expired { border-left:4px solid #dc2626; }
+        .status-valid { border-left:4px solid #16a34a; }
+        @media print { .no-print { display:none !important; } }
+    </style>
+</head>
+<body class="font-body bg-benin-light text-gray-800">
+
+    <!-- Loading -->
+    <div id="loadingScreen" class="fixed inset-0 bg-benin-dark z-[200] flex items-center justify-center no-print">
+        <div class="text-center text-white">
+            <div class="w-16 h-16 mx-auto mb-4 relative">
+                <div class="absolute inset-0 border-4 border-benin-yellow border-t-transparent rounded-full" style="animation:spin 0.8s linear infinite;"></div>
+                <div class="absolute inset-2 bg-benin-green rounded-full flex items-center justify-center"><span class="font-bold text-lg">B</span></div>
+            </div>
+            <p class="text-lg font-display font-bold">Benin Consular Portal V2</p>
+            <p class="text-sm text-white/60 mt-1">Initialisation du système complet...</p>
+            <div class="w-48 h-1.5 bg-white/20 rounded-full mx-auto mt-4 overflow-hidden">
+                <div id="loadingBar" class="h-full bg-benin-yellow rounded-full" style="width:0%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Flag -->
+    <div class="flag-bar"><span class="bg-benin-green"></span><span class="bg-benin-yellow"></span><span class="bg-benin-red"></span></div>
+
+    <!-- NAVBAR -->
+    <nav class="sticky top-0 bg-white/95 backdrop-blur-sm shadow-sm z-50 border-b border-gray-100 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-benin-green flex items-center justify-center text-white font-bold text-lg animate-glow">B</div>
+                <div><span class="font-display font-bold text-lg text-benin-dark">BCP V2</span><span class="hidden sm:inline text-xs text-gray-400 ml-2">· Système consulaire complet</span></div>
+            </div>
+            <div class="hidden lg:flex items-center gap-2 text-sm font-medium text-gray-600">
+                <a href="#sos" class="hover:text-red-600 transition px-2">SOS</a>
+                <a href="#documents" class="hover:text-benin-green transition px-2">Documents</a>
+                <a href="#traduction" class="hover:text-benin-green transition px-2">Traduction</a>
+                <a href="#medical" class="hover:text-benin-green transition px-2">Carte médicale</a>
+                <a href="#alertes" class="hover:text-benin-green transition px-2">Alertes</a>
+                <a href="#employeur" class="hover:text-benin-green transition px-2">Employeur</a>
+                <a href="#ia" class="hover:text-benin-green transition px-2">IA</a>
+                <a href="#coffre" class="hover:text-benin-green transition px-2">Coffre</a>
+                <a href="#mobile" class="hover:text-benin-green transition px-2">Mobile</a>
+                <a href="#ambassade" class="hover:text-benin-green transition px-2">Dashboard</a>
+            </div>
+            <button onclick="openModal('inscription')" class="btn-primary bg-benin-green text-white px-3 py-2 rounded-lg text-sm font-semibold shadow-md">S'inscrire</button>
+        </div>
+    </nav>
+
+    <!-- ===== HERO ===== -->
+    <section class="py-12 bg-gradient-to-br from-benin-dark via-benin-green to-[#0d2e1e] text-white relative overflow-hidden">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div class="text-center max-w-5xl mx-auto">
+                <div class="flex items-center justify-center gap-3 mb-4 animate-fade-up stagger-1">
+                    <div class="flex gap-1"><span class="w-8 h-8 rounded bg-benin-yellow"></span><span class="w-8 h-8 rounded bg-benin-red"></span><span class="w-8 h-8 rounded bg-benin-green"></span></div>
+                    <span class="text-sm font-medium text-white/70">République du Bénin · Système consulaire nouvelle génération</span>
+                </div>
+                <h1 class="text-4xl sm:text-5xl font-display font-bold leading-tight mb-4 animate-fade-up stagger-2">
+                    Benin <span class="text-benin-yellow">Consular Portal V2</span>
+                </h1>
+                <p class="text-lg text-white/80 max-w-4xl mx-auto mb-6 animate-fade-up stagger-3">
+                    Système intégré : <strong>SOS urgence avec GPS</strong> · Vérification documents · Traduction arabe↔français · 
+                    Carte médicale QR Code · Alertes diaspora · Aide rapatriement · Vérification employeurs · 
+                    Détection entrée/sortie · Assistant IA · Coffre-fort numérique · Application mobile · Dashboard ambassade
+                </p>
+                <div class="flex flex-wrap justify-center gap-2 animate-fade-up stagger-4">
+                    <button onclick="simulerUrgence()" class="bg-red-600 text-white px-5 py-2.5 rounded-lg font-bold hover:bg-red-700 transition animate-glow flex items-center gap-2">🆘 SOS Urgence</button>
+                    <button onclick="openModal('ia')" class="bg-blue-600 text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700 transition">🤖 Assistant IA</button>
+                    <button onclick="openModal('traduction')" class="border border-white/30 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-white/10 transition">🌐 Traduction</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== STATS BANNER ===== -->
+    <section class="py-3 bg-white border-b shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-2 text-center text-xs">
+                <div><div class="text-lg font-bold text-benin-green">247</div>Citoyens suivis</div>
+                <div><div class="text-lg font-bold text-benin-green">12</div>Alertes actives</div>
+                <div><div class="text-lg font-bold text-benin-green">89</div>QR médicaux</div>
+                <div><div class="text-lg font-bold text-benin-green">1,247</div>Documents sécurisés</div>
+                <div><div class="text-lg font-bold text-benin-green">24/7</div>IA disponible</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION SOS URGENCE ===== -->
+    <section id="sos" class="py-12 bg-gradient-to-br from-red-600 to-red-800 text-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid lg:grid-cols-2 gap-8 items-center">
+                <div>
+                    <span class="bg-white/20 text-sm px-3 py-1 rounded-full font-semibold">🔴 Priorité absolue</span>
+                    <h2 class="text-3xl sm:text-4xl font-display font-bold mt-3 mb-4">🆘 Bouton SOS — Alerte immédiate</h2>
+                    <p class="text-lg text-white/80 mb-6">Envoie automatiquement votre <strong>position GPS</strong>, votre <strong>identité biométrique</strong>, votre <strong>profil médical</strong> et le <strong>contact de votre famille</strong> à l'ambassade.</p>
+                    <div class="grid grid-cols-2 gap-3 text-sm mb-6">
+                        <div class="bg-white/10 rounded-lg p-3"><span class="block font-bold">📍 Position</span><span class="text-xs text-white/70">29.3759°N, 47.9774°E</span></div>
+                        <div class="bg-white/10 rounded-lg p-3"><span class="block font-bold">👤 Identité</span><span class="text-xs text-white/70">Koffi Mensah · BN-0123456</span></div>
+                        <div class="bg-white/10 rounded-lg p-3"><span class="block font-bold">🏥 Groupe</span><span class="text-xs text-white/70">A+ · Aucune allergie</span></div>
+                        <div class="bg-white/10 rounded-lg p-3"><span class="block font-bold">📞 Famille</span><span class="text-xs text-white/70">+229 97 00 00 01</span></div>
+                    </div>
+                    <button onclick="simulerUrgence()" class="btn-urgent bg-red-500 text-white px-8 py-4 rounded-xl font-bold text-xl shadow-2xl flex items-center gap-3">
+                        <span class="text-3xl animate-heartbeat">🆘</span> ALERTER L'AMBASSADE
+                    </button>
+                </div>
+                <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20">
+                    <h4 class="font-bold mb-3">📋 Actions déclenchées automatiquement :</h4>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex items-center gap-2"><span class="w-2 h-2 bg-green-400 rounded-full"></span> Position GPS envoyée à l'ambassade</div>
+                        <div class="flex items-center gap-2"><span class="w-2 h-2 bg-green-400 rounded-full"></span> Identité biométrique transmise</div>
+                        <div class="flex items-center gap-2"><span class="w-2 h-2 bg-green-400 rounded-full"></span> Profil médical accessible aux secours</div>
+                        <div class="flex items-center gap-2"><span class="w-2 h-2 bg-green-400 rounded-full"></span> Contact famille notifié : +229 97 00 00 01</div>
+                        <div class="flex items-center gap-2"><span class="w-2 h-2 bg-green-400 rounded-full"></span> Agent diplomatique assigné</div>
+                        <div class="flex items-center gap-2"><span class="w-2 h-2 bg-green-400 rounded-full"></span> Traduction arabe/français activée si besoin</div>
+                    </div>
+                    <div class="mt-4 bg-green-500/20 rounded-lg p-3 text-center text-sm text-green-200">
+                        <span class="w-2 h-2 bg-green-400 rounded-full dot-pulse inline-block mr-1"></span>
+                        Intervention sous <strong>&lt; 15 minutes</strong> · 24h/24 · 7j/7
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION DOCUMENTS & ALERTES EXPIRATION ===== -->
+    <section id="documents" class="py-12 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid lg:grid-cols-2 gap-8">
+                <div>
+                    <span class="text-benin-green font-semibold text-sm tracking-widest uppercase">📄 Gestion documentaire</span>
+                    <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">Vérification automatique des documents</h2>
+                    <div class="w-16 h-1 bg-benin-yellow mb-6 line-draw"></div>
+                    <p class="text-gray-600 mb-6">Le système vérifie automatiquement les dates d'expiration des passeports, visas et documents légaux. Des alertes sont envoyées avant l'expiration.</p>
+                    <div class="space-y-3">
+                        <div class="bg-green-50 rounded-lg p-4 border border-green-100 status-valid">
+                            <div class="flex justify-between items-center">
+                                <div><span class="font-bold text-gray-900">🛂 Passeport</span><p class="text-xs text-gray-500">BN-0123456 · Expire le 15/12/2028</p></div>
+                                <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full font-semibold">✅ Valide · 2 ans</span>
+                            </div>
+                        </div>
+                        <div class="bg-yellow-50 rounded-lg p-4 border border-yellow-100 status-alert">
+                            <div class="flex justify-between items-center">
+                                <div><span class="font-bold text-gray-900">🛂 Visa</span><p class="text-xs text-gray-500">Visa travail · Expire le 30/08/2026</p></div>
+                                <span class="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded-full font-semibold">⚠️ Expire dans 3 mois</span>
+                            </div>
+                        </div>
+                        <div class="bg-green-50 rounded-lg p-4 border border-green-100 status-valid">
+                            <div class="flex justify-between items-center">
+                                <div><span class="font-bold text-gray-900">📝 Contrat travail</span><p class="text-xs text-gray-500">Société Al Salam · Valide jusqu'au 31/12/2027</p></div>
+                                <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full font-semibold">✅ Valide</span>
+                            </div>
+                        </div>
+                        <div class="bg-red-50 rounded-lg p-4 border border-red-100 status-expired">
+                            <div class="flex justify-between items-center">
+                                <div><span class="font-bold text-gray-900">🏠 Titre de séjour</span><p class="text-xs text-gray-500">Expiré depuis le 01/03/2026</p></div>
+                                <span class="text-xs bg-red-100 text-red-700 px-2 py-1 rounded-full font-semibold">🔴 Expiré · Renouvellement urgent</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-4 bg-blue-50 rounded-lg p-3 text-sm text-blue-700 flex items-center gap-2">
+                        <span class="w-2 h-2 bg-blue-500 rounded-full dot-pulse"></span>
+                        Prochaine vérification automatique dans 3 jours · <strong>Alertes actives : 2</strong>
+                    </div>
+                </div>
+                <div class="bg-gradient-to-br from-blue-50 to-green-50 rounded-2xl p-6 border border-blue-100">
+                    <h3 class="font-bold text-gray-900 mb-4">📋 Calendrier des échéances</h3>
+                    <div class="space-y-2 text-sm">
+                        <div class="bg-white rounded-lg p-3 flex justify-between items-center">
+                            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-yellow-400 rounded-full"></span> Renouvellement visa</span>
+                            <span class="text-yellow-600 font-semibold">30/08/2026</span>
+                        </div>
+                        <div class="bg-white rounded-lg p-3 flex justify-between items-center">
+                            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-red-400 rounded-full"></span> Titre de séjour</span>
+                            <span class="text-red-600 font-semibold">EXPIRÉ</span>
+                        </div>
+                        <div class="bg-white rounded-lg p-3 flex justify-between items-center">
+                            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-green-400 rounded-full"></span> Passeport</span>
+                            <span class="text-green-600 font-semibold">2028</span>
+                        </div>
+                        <div class="bg-white rounded-lg p-3 flex justify-between items-center">
+                            <span class="flex items-center gap-2"><span class="w-2 h-2 bg-blue-400 rounded-full"></span> Contrat travail</span>
+                            <span class="text-blue-600 font-semibold">2027</span>
+                        </div>
+                    </div>
+                    <button onclick="openModal('documents')" class="w-full bg-benin-green text-white py-2.5 rounded-lg font-semibold hover:bg-green-700 transition mt-4">📄 Gérer mes documents</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION TRADUCTION ===== -->
+    <section id="traduction" class="py-12 bg-gradient-to-br from-amber-50 to-yellow-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-10">
+                <span class="text-amber-600 font-semibold text-sm tracking-widest uppercase">🌐 Traduction instantanée</span>
+                <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">Traduction arabe ↔ français</h2>
+                <div class="w-16 h-1 bg-benin-yellow mx-auto mb-6 line-draw"></div>
+                <p class="text-gray-600">Traduction en temps réel pour aider les citoyens face aux administrations koweïtiennes, aux urgences médicales et aux démarches légales.</p>
+            </div>
+            <div class="max-w-3xl mx-auto bg-white rounded-2xl p-6 shadow-lg border border-amber-100">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">Français</label>
+                        <textarea id="inputFr" rows="3" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Saisissez en français...">Je suis un citoyen béninois. J'ai besoin d'aide pour mon visa.</textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">العربية (Arabe)</label>
+                        <textarea id="inputAr" rows="3" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-right" dir="rtl" placeholder="أدخل بالعربية...">أنا مواطن بنيني. أحتاج مساعدة بخصوص تأشيرتي.</textarea>
+                    </div>
+                </div>
+                <div class="flex justify-center gap-3 mt-4">
+                    <button onclick="traduire('fr2ar')" class="bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-amber-700 transition">→ Traduire en arabe</button>
+                    <button onclick="traduire('ar2fr')" class="bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-amber-700 transition">→ Traduire en français</button>
+                    <button onclick="traduireUrgence()" class="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-700 transition">🆘 Urgence</button>
+                </div>
+                <div id="traductionResult" class="mt-4 hidden bg-green-50 rounded-lg p-4 text-sm text-green-700">
+                    ✅ Traduction effectuée : "Je suis un citoyen béninois. J'ai besoin d'aide pour mon visa."
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION CARTE MÉDICALE QR ===== -->
+    <section id="medical" class="py-12 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid lg:grid-cols-2 gap-8 items-center">
+                <div>
+                    <span class="text-blue-600 font-semibold text-sm tracking-widest uppercase">🏥 Carte médicale numérique</span>
+                    <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">QR Code médical d'urgence</h2>
+                    <div class="w-16 h-1 bg-benin-yellow mb-6 line-draw"></div>
+                    <p class="text-gray-600 mb-6">Carte médicale numérique avec QR Contentant le groupe sanguin, les allergies, les traitements en cours et les contacts d'urgence. Scannable par les secours en cas d'accident.</p>
+                    <div class="space-y-3">
+                        <div class="bg-blue-50 rounded-lg p-3 flex items-center gap-3">
+                            <span class="text-2xl">🩸</span>
+                            <div><span class="font-bold text-gray-900">Groupe sanguin</span><p class="text-sm text-gray-600">A+</p></div>
+                        </div>
+                        <div class="bg-blue-50 rounded-lg p-3 flex items-center gap-3">
+                            <span class="text-2xl">⚠️</span>
+                            <div><span class="font-bold text-gray-900">Allergies</span><p class="text-sm text-gray-600">Aucune allergie connue</p></div>
+                        </div>
+                        <div class="bg-blue-50 rounded-lg p-3 flex items-center gap-3">
+                            <span class="text-2xl">💊</span>
+                            <div><span class="font-bold text-gray-900">Traitements</span><p class="text-sm text-gray-600">Aucun traitement en cours</p></div>
+                        </div>
+                        <div class="bg-blue-50 rounded-lg p-3 flex items-center gap-3">
+                            <span class="text-2xl">📞</span>
+                            <div><span class="font-bold text-gray-900">Contact urgence</span><p class="text-sm text-gray-600">+229 97 00 00 01 · A. Mensah</p></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gradient-to-br from-blue-50 to-white rounded-2xl p-8 border border-blue-100 text-center">
+                    <div class="qr-card">
+                        <h4 class="font-bold text-gray-900 mb-3">📱 Carte médicale numérique</h4>
+                        <div class="qr-code mx-auto">
+                            <div class="text-center">
+                                <div class="text-5xl mb-2">🏥</div>
+                                <div class="w-24 h-24 bg-white border-2 border-benin-green rounded-lg mx-auto flex items-center justify-center">
+                                    <div class="grid grid-cols-3 gap-0.5">
+                                        <div class="w-1.5 h-1.5 bg-black"></div><div class="w-1.5 h-1.5 bg-black"></div><div class="w-1.5 h-1.5 bg-black"></div>
+                                        <div class="w-1.5 h-1.5 bg-black"></div><div class="w-1.5 h-1.5 bg-white"></div><div class="w-1.5 h-1.5 bg-black"></div>
+                                        <div class="w-1.5 h-1.5 bg-black"></div><div class="w-1.5 h-1.5 bg-black"></div><div class="w-1.5 h-1.5 bg-black"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-2">Scanner ce QR Code pour accéder aux informations médicales</p>
+                        <div class="flex justify-center gap-2 mt-3">
+                            <span class="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded">Groupe : A+</span>
+                            <span class="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded">Allergies : ✗</span>
+                            <span class="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded">Traitements : ✗</span>
+                        </div>
+                        <button onclick="alert('📱 Carte médicale numérique affichée. Présentez ce QR Code aux secours.')" class="w-full bg-blue-600 text-white py-2 rounded-lg font-semibold hover:bg-blue-700 transition mt-4">📱 Afficher ma carte médicale</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION ALERTES DIASPORA ===== -->
+    <section id="alertes" class="py-12 bg-gradient-to-br from-gray-50 to-blue-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-10">
+                <span class="text-blue-600 font-semibold text-sm tracking-widest uppercase">📢 Alertes diaspora</span>
+                <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">Système d'alertes de l'ambassade</h2>
+                <div class="w-16 h-1 bg-benin-yellow mx-auto mb-6 line-draw"></div>
+                <p class="text-gray-600">L'ambassade diffuse des alertes officielles concernant la sécurité, la météo, les évacuations et les changements législatifs.</p>
+            </div>
+            <div class="max-w-3xl mx-auto space-y-3">
+                <div class="bg-red-50 rounded-xl p-4 border-l-4 border-red-500">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-semibold">🔴 Urgence</span>
+                            <h4 class="font-bold text-gray-900 mt-1">⚠️ Alerte météo : Tempête de sable</h4>
+                            <p class="text-sm text-gray-600">Une tempête de sable est prévue sur Koweït City. Restez à l'intérieur. Suivez les consignes.</p>
+                        </div>
+                        <span class="text-xs text-gray-400">Il y a 2h</span>
+                    </div>
+                </div>
+                <div class="bg-yellow-50 rounded-xl p-4 border-l-4 border-yellow-400">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full font-semibold">🟡 Information</span>
+                            <h4 class="font-bold text-gray-900 mt-1">📋 Modification du code du travail</h4>
+                            <p class="text-sm text-gray-600">Nouvelles règles concernant les contrats de travail. Consultez votre dossier pour plus d'informations.</p>
+                        </div>
+                        <span class="text-xs text-gray-400">Hier</span>
+                    </div>
+                </div>
+                <div class="bg-blue-50 rounded-xl p-4 border-l-4 border-blue-500">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">🔵 Évacuation</span>
+                            <h4 class="font-bold text-gray-900 mt-1">🚁 Plan d'évacuation : Zone industrielle</h4>
+                            <p class="text-sm text-gray-600">Exercice d'évacuation programmé. Les citoyens de la zone industrielle doivent se présenter à l'ambassade.</p>
+                        </div>
+                        <span class="text-xs text-gray-400">18 mai</span>
+                    </div>
+                </div>
+                <div class="bg-green-50 rounded-xl p-4 border-l-4 border-green-400">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-semibold">🟢 Sécurité</span>
+                            <h4 class="font-bold text-gray-900 mt-1">✅ Koweït : Niveau de sécurité normal</h4>
+                            <p class="text-sm text-gray-600">Le ministère de l'Intérieur confirme un niveau de sécurité normal sur l'ensemble du territoire.</p>
+                        </div>
+                        <span class="text-xs text-gray-400">17 mai</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION EMPLOYEUR / SPONSOR ===== -->
+    <section id="employeur" class="py-12 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid lg:grid-cols-2 gap-8">
+                <div>
+                    <span class="text-benin-green font-semibold text-sm tracking-widest uppercase">🏢 Employeur</span>
+                    <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">Vérification des employeurs/sponsors</h2>
+                    <div class="w-16 h-1 bg-benin-yellow mb-6 line-draw"></div>
+                    <p class="text-gray-600 mb-6">Système de vérification des employeurs et sponsors avec historique, plaintes et signalements. Protégez vos droits.</p>
+                    <div class="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                        <div class="flex items-center gap-3 mb-3">
+                            <span class="text-2xl">🏢</span>
+                            <div>
+                                <h4 class="font-bold text-gray-900">Al Salam Group</h4>
+                                <p class="text-xs text-gray-500">Sponsor actuel</p>
+                            </div>
+                            <span class="ml-auto bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full">✅ Vérifié</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                            <div><span class="text-gray-500">Licence</span><p class="font-medium">KW-2023-04512</p></div>
+                            <div><span class="text-gray-500">Statut</span><p class="font-medium text-green-600">Actif</p></div>
+                            <div><span class="text-gray-500">Employés béninois</span><p class="font-medium">7</p></div>
+                            <div><span class="text-gray-500">Plaintes</span><p class="font-medium text-green-600">Aucune</p></div>
+                        </div>
+                    </div>
+                    <button onclick="openModal('plainte')" class="w-full bg-red-600 text-white py-2.5 rounded-lg font-semibold hover:bg-red-700 transition mt-3">⚠️ Déposer une plainte contre l'employeur</button>
+                </div>
+                <div class="bg-red-50 rounded-2xl p-6 border border-red-100">
+                    <h4 class="font-bold text-gray-900 mb-4">📋 Derniers signalements</h4>
+                    <div class="space-y-2 text-sm">
+                        <div class="bg-white rounded-lg p-3 border-l-4 border-red-400">
+                            <div class="flex justify-between"><span class="font-medium">Non-paiement salaire</span><span class="text-xs text-red-600">Urgent</span></div>
+                            <p class="text-xs text-gray-500">Société ABC · 2 signalements</p>
+                        </div>
+                        <div class="bg-white rounded-lg p-3 border-l-4 border-yellow-400">
+                            <div class="flex justify-between"><span class="font-medium">Conditions travail</span><span class="text-xs text-yellow-600">En cours</span></div>
+                            <p class="text-xs text-gray-500">Société XYZ · 1 signalement</p>
+                        </div>
+                        <div class="bg-white rounded-lg p-3 border-l-4 border-green-400">
+                            <div class="flex justify-between"><span class="font-medium">Résolu à l'amiable</span><span class="text-xs text-green-600">Traité</span></div>
+                            <p class="text-xs text-gray-500">Société Al Salam · Résolu</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION ASSISTANT IA ===== -->
+    <section id="ia" class="py-12 bg-gradient-to-br from-purple-50 to-indigo-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-10">
+                <span class="text-purple-600 font-semibold text-sm tracking-widest uppercase">🤖 Intelligence Artificielle</span>
+                <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">Assistant IA consulaire 24h/24</h2>
+                <div class="w-16 h-1 bg-benin-yellow mx-auto mb-6 line-draw"></div>
+                <p class="text-gray-600">Assistant intelligent disponible en permanence pour répondre à vos questions, vous guider dans vos démarches et vous assister en cas d'urgence.</p>
+            </div>
+            <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg border border-purple-100 overflow-hidden">
+                <div class="bg-gradient-to-r from-purple-600 to-indigo-600 px-6 py-3 text-white flex items-center justify-between">
+                    <span class="font-bold flex items-center gap-2">🤖 Assistant BCP · IA</span>
+                    <span class="text-xs bg-white/20 px-2 py-0.5 rounded-full">24h/24 · En ligne</span>
+                </div>
+                <div class="p-4 chat-container" id="chatContainer">
+                    <div class="bg-purple-50 rounded-lg p-3 mb-2 chat-msg">
+                        <p class="text-sm"><strong>🤖 IA :</strong> Bonjour ! Je suis l'assistant consulaire du Benin Consular Portal. Comment puis-je vous aider ?</p>
+                    </div>
+                    <div class="bg-blue-50 rounded-lg p-3 mb-2 chat-msg">
+                        <p class="text-sm"><strong>👤 Koffi :</strong> Comment renouveler mon visa de travail ?</p>
+                    </div>
+                    <div class="bg-purple-50 rounded-lg p-3 mb-2 chat-msg">
+                        <p class="text-sm"><strong>🤖 IA :</strong> Pour renouveler votre visa de travail, vous devez : 1) Vérifier la date d'expiration 2) Contacter votre sponsor 3) Soumettre les documents via le portail 4) Payer les frais (150€). Souhaitez-vous que je lance la procédure ?</p>
+                    </div>
+                    <div class="bg-blue-50 rounded-lg p-3 mb-2 chat-msg">
+                        <p class="text-sm"><strong>👤 Koffi :</strong> Oui, aide-moi s'il te plaît</p>
+                    </div>
+                    <div class="bg-purple-50 rounded-lg p-3 chat-msg">
+                        <p class="text-sm"><strong>🤖 IA :</strong> Parfait ! J'ai préparé votre dossier de renouvellement. Veuillez confirmer vos informations dans le formulaire ci-dessous.</p>
+                    </div>
+                </div>
+                <div class="border-t p-3 flex gap-2">
+                    <input type="text" id="iaInput" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Posez votre question...">
+                    <button onclick="envoyerIA()" class="bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-purple-700 transition">Envoyer</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION COFFRE-FORT NUMÉRIQUE ===== -->
+    <section id="coffre" class="py-12 bg-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-10">
+                <span class="text-benin-green font-semibold text-sm tracking-widest uppercase">🔒 Coffre-fort numérique</span>
+                <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">Stockage sécurisé de documents</h2>
+                <div class="w-16 h-1 bg-benin-yellow mx-auto mb-6 line-draw"></div>
+                <p class="text-gray-600">Coffre-fort numérique sécurisé pour stocker vos documents importants : passeport, visa, contrats, diplômes, assurances. Accès biométrique.</p>
+            </div>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl mx-auto">
+                <div class="bg-gradient-to-br from-gray-50 to-green-50 rounded-xl p-4 border border-green-100 card-hover text-center">
+                    <div class="text-3xl mb-2">🛂</div>
+                    <h4 class="font-bold text-sm text-gray-900">Passeport</h4>
+                    <p class="text-xs text-gray-500">BN-0123456</p>
+                    <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full mt-1 inline-block">✅ Stocké</span>
+                </div>
+                <div class="bg-gradient-to-br from-gray-50 to-blue-50 rounded-xl p-4 border border-blue-100 card-hover text-center">
+                    <div class="text-3xl mb-2">📝</div>
+                    <h4 class="font-bold text-sm text-gray-900">Visa travail</h4>
+                    <p class="text-xs text-gray-500">Expire 30/08/2026</p>
+                    <span class="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full mt-1 inline-block">⚠️ Bientôt</span>
+                </div>
+                <div class="bg-gradient-to-br from-gray-50 to-amber-50 rounded-xl p-4 border border-amber-100 card-hover text-center">
+                    <div class="text-3xl mb-2">📄</div>
+                    <h4 class="font-bold text-sm text-gray-900">Contrat travail</h4>
+                    <p class="text-xs text-gray-500">Al Salam Group</p>
+                    <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full mt-1 inline-block">✅ Stocké</span>
+                </div>
+                <div class="bg-gradient-to-br from-gray-50 to-purple-50 rounded-xl p-4 border border-purple-100 card-hover text-center">
+                    <div class="text-3xl mb-2">🎓</div>
+                    <h4 class="font-bold text-sm text-gray-900">Diplômes</h4>
+                    <p class="text-xs text-gray-500">3 documents</p>
+                    <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full mt-1 inline-block">✅ Stocké</span>
+                </div>
+            </div>
+            <div class="text-center mt-6">
+                <button onclick="openModal('coffre')" class="btn-primary bg-benin-green text-white px-6 py-2.5 rounded-lg font-semibold shadow-md">🔒 Accéder au coffre-fort</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION APPLICATION MOBILE ===== -->
+    <section id="mobile" class="py-12 bg-gradient-to-br from-gray-900 to-benin-dark text-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid lg:grid-cols-2 gap-8 items-center">
+                <div>
+                    <span class="bg-white/20 text-sm px-3 py-1 rounded-full font-semibold">📱 Mobile</span>
+                    <h2 class="text-3xl font-display font-bold mt-3 mb-4">Application mobile Android & iPhone</h2>
+                    <p class="text-lg text-white/70 mb-6">Téléchargez l'application mobile BCP pour : notifications en temps réel, accès biométrique (empreinte/visage), SOS avec GPS, carte médicale QR Code et coffre-fort numérique.</p>
+                    <div class="flex flex-wrap gap-3">
+                        <div class="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20 text-center w-32">
+                            <div class="text-3xl mb-2">📱</div>
+                            <p class="text-xs font-semibold">Android</p>
+                            <p class="text-xs text-white/50">Google Play</p>
+                        </div>
+                        <div class="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20 text-center w-32">
+                            <div class="text-3xl mb-2">📱</div>
+                            <p class="text-xs font-semibold">iPhone</p>
+                            <p class="text-xs text-white/50">App Store</p>
+                        </div>
+                        <div class="bg-white/10 backdrop-blur-sm rounded-xl p-4 border border-white/20 text-center">
+                            <div class="text-2xl mb-2">🔐</div>
+                            <p class="text-xs font-semibold">Accès biométrique</p>
+                            <p class="text-xs text-white/50">Empreinte + Visage</p>
+                        </div>
+                    </div>
+                    <div class="mt-4 flex items-center gap-2 text-sm text-green-300">
+                        <span class="w-2 h-2 bg-green-400 rounded-full dot-pulse"></span>
+                        Notifications push activées · 247 utilisateurs
+                    </div>
+                </div>
+                <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20">
+                    <h4 class="font-bold mb-3">📲 Fonctionnalités de l'application</h4>
+                    <div class="grid grid-cols-2 gap-2 text-sm">
+                        <div class="flex items-center gap-2"><span>🆘</span> SOS GPS</div>
+                        <div class="flex items-center gap-2"><span>🏥</span> QR Médical</div>
+                        <div class="flex items-center gap-2"><span>📄</span> Documents</div>
+                        <div class="flex items-center gap-2"><span>🌐</span> Traduction</div>
+                        <div class="flex items-center gap-2"><span>🤖</span> IA 24/7</div>
+                        <div class="flex items-center gap-2"><span>🔒</span> Coffre</div>
+                        <div class="flex items-center gap-2"><span>📢</span> Alertes</div>
+                        <div class="flex items-center gap-2"><span>📍</span> Entrée/Sortie</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== SECTION TABLEAU DE BORD AMBASSADE ===== -->
+    <section id="ambassade" class="py-12 bg-gray-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-3xl mx-auto mb-10">
+                <span class="text-benin-green font-semibold text-sm tracking-widest uppercase">🏛️ Ambassade</span>
+                <h2 class="text-3xl font-display font-bold text-gray-900 mt-2 mb-4">Tableau de bord en direct</h2>
+                <div class="w-16 h-1 bg-benin-yellow mx-auto mb-6 line-draw"></div>
+                <p class="text-gray-600">Statistiques en temps réel, géolocalisation des citoyens, alertes actives, suivi des entrées/sorties et gestion des urgences.</p>
+            </div>
+            <div class="grid lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white rounded-2xl p-4 shadow-sm border border-gray-200">
+                    <div id="map" style="height: 350px;" class="rounded-xl"></div>
+                    <div class="mt-3 flex flex-wrap justify-between text-xs text-gray-500">
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 bg-green-500 rounded-full"></span> 247 citoyens</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 bg-red-500 rounded-full"></span> 3 urgences</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 bg-blue-500 rounded-full"></span> 12 alertes</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 bg-yellow-500 rounded-full"></span> 2 entrées/sorties</span>
+                        <span>🔄 Mise à jour : 14:32:18</span>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-200">
+                        <h4 class="font-bold text-gray-900 mb-2 flex items-center justify-between">
+                            <span>📊 Statistiques</span>
+                            <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">Live</span>
+                        </h4>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="bg-green-50 rounded p-2 text-center"><div class="text-lg font-bold text-green-700">247</div><div class="text-xs">Citoyens</div></div>
+                            <div class="bg-red-50 rounded p-2 text-center"><div class="text-lg font-bold text-red-700">3</div><div class="text-xs">Urgences</div></div>
+                            <div class="bg-blue-50 rounded p-2 text-center"><div class="text-lg font-bold text-blue-700">89</div><div class="text-xs">QR médicaux</div></div>
+                            <div class="bg-yellow-50 rounded p-2 text-center"><div class="text-lg font-bold text-yellow-700">12</div><div class="text-xs">Alertes</div></div>
+                            <div class="bg-purple-50 rounded p-2 text-center"><div class="text-lg font-bold text-purple-700">1,247</div><div class="text-xs">Documents</div></div>
+                            <div class="bg-amber-50 rounded p-2 text-center"><div class="text-lg font-bold text-amber-700">45</div><div class="text-xs">Plaintes</div></div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-200">
+                        <h4 class="font-bold text-gray-900 mb-2">🆘 Alertes actives</h4>
+                        <div class="space-y-1 text-sm">
+                            <div class="bg-red-50 rounded p-2 flex justify-between"><span>🚨 Koffi Mensah</span><span class="text-xs text-red-600 dot-pulse">Urgence</span></div>
+                            <div class="bg-orange-50 rounded p-2 flex justify-between"><span>🏥 A. Diallo</span><span class="text-xs text-orange-600">Médical</span></div>
+                            <div class="bg-yellow-50 rounded p-2 flex justify-between"><span>⚠️ D. Zinsou</span><span class="text-xs text-yellow-600">Assistance</span></div>
+                        </div>
+                    </div>
+                    <div class="bg-benin-green/10 rounded-xl p-3 text-xs text-green-800 text-center font-semibold">
+                        🟢 Système connecté au serveur d'enrôlement de l'État béninois
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== FOOTER ===== -->
+    <footer class="bg-gray-900 text-gray-400 py-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="flex gap-1"><span class="w-5 h-5 rounded bg-benin-green"></span><span class="w-5 h-5 rounded bg-benin-yellow"></span><span class="w-5 h-5 rounded bg-benin-red"></span></div>
+                    <div>
+                        <span class="text-sm font-semibold text-white">Benin Consular Portal V2</span>
+                        <p class="text-xs text-gray-600">Système consulaire complet · 24 fonctionnalités</p>
+                    </div>
+                </div>
+                <div class="text-center md:text-right text-sm">
+                    <p class="text-white font-semibold">Djossou Amavi David</p>
+                    <p class="text-gray-500">+90 539 585 69 77</p>
+                    <p class="text-xs text-gray-600 mt-1">© 2026 — République du Bénin · Système intégré nouvelle génération</p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ===== MODAL ===== -->
+    <div id="appModal" class="fixed inset-0 bg-black/60 modal-overlay z-[100] hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="bg-benin-green px-6 py-4 rounded-t-2xl flex items-center justify-between sticky top-0 z-10">
+                <h3 id="modalTitle" class="text-white font-bold text-lg">📝 Système consulaire</h3>
+                <button onclick="closeModal()" class="text-white/70 hover:text-white transition text-2xl leading-none">&times;</button>
+            </div>
+            <div id="modalContent" class="p-6">
+                <!-- IA -->
+                <div id="modal-ia" class="space-y-4">
+                    <p class="text-sm text-gray-600">Assistant IA consulaire — Posez votre question</p>
+                    <div class="bg-purple-50 rounded-lg p-4 text-sm">
+                        <p><strong>🤖 IA :</strong> Bonjour ! Je suis l'assistant intelligent du Benin Consular Portal. Je peux vous aider avec :</p>
+                        <ul class="list-disc list-inside mt-2 space-y-1">
+                            <li>Visa et passeport</li>
+                            <li>Assistance médicale</li>
+                            <li>Urgences et SOS</li>
+                            <li>Documents et contrats</li>
+                            <li>Employeurs et sponsors</li>
+                            <li>Traduction arabe/français</li>
+                        </ul>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Écrivez votre question...">
+                        <button onclick="alert('🤖 IA : Je traite votre demande...')" class="bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">Envoyer</button>
+                    </div>
+                </div>
+
+                <!-- Traduction -->
+                <div id="modal-traduction" class="space-y-4 hidden">
+                    <p class="text-sm text-gray-600">Traduction instantanée arabe ↔ français</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div><textarea rows="4" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Français">Je suis un citoyen béninois.</textarea></div>
+                        <div><textarea rows="4" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-right" dir="rtl" placeholder="العربية">أنا مواطن بنيني.</textarea></div>
+                    </div>
+                    <button onclick="alert('✅ Traduction effectuée')" class="w-full bg-amber-600 text-white py-2.5 rounded-lg font-semibold">🌐 Traduire</button>
+                </div>
+
+                <!-- Documents -->
+                <div id="modal-documents" class="space-y-4 hidden">
+                    <p class="text-sm text-gray-600">Gestion de vos documents et pièces justificatives</p>
+                    <div class="space-y-2">
+                        <div class="bg-gray-50 rounded-lg p-3 flex justify-between items-center">
+                            <span>🛂 Passeport BN-0123456</span>
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">Valide</span>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-3 flex justify-between items-center">
+                            <span>📝 Visa travail</span>
+                            <span class="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded-full">Expire 30/08</span>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-3 flex justify-between items-center">
+                            <span>📄 Contrat Al Salam</span>
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">Validé</span>
+                        </div>
+                    </div>
+                    <button class="w-full bg-benin-green text-white py-2.5 rounded-lg font-semibold">📁 Ajouter un document</button>
+                </div>
+
+                <!-- Plaintes -->
+                <div id="modal-plainte" class="space-y-4 hidden">
+                    <p class="text-sm text-gray-600">Déposer une plainte contre votre employeur/sponsor</p>
+                    <div class="bg-red-50 rounded-lg p-3 text-sm text-red-700">
+                        ⚠️ Ce signalement est confidentiel. L'ambassade traitera votre dossier.
+                    </div>
+                    <div><label class="block text-xs text-gray-500 mb-1">Nom de l'employeur</label><input type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Nom de la société"></div>
+                    <div><label class="block text-xs text-gray-500 mb-1">Type de problème</label>
+                        <select class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                            <option>Non-paiement de salaire</option>
+                            <option>Conditions de travail</option>
+                            <option>Retention de passeport</option>
+                            <option>Violences / abus</option>
+                            <option>Autre</option>
+                        </select>
+                    </div>
+                    <div><label class="block text-xs text-gray-500 mb-1">Description</label><textarea rows="3" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></textarea></div>
+                    <button class="w-full bg-red-600 text-white py-2.5 rounded-lg font-bold hover:bg-red-700 transition">📤 Envoyer le signalement</button>
+                </div>
+
+                <!-- Coffre -->
+                <div id="modal-coffre" class="space-y-4 hidden">
+                    <p class="text-sm text-gray-600">🔒 Coffre-fort numérique sécurisé</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-gradient-to-br from-blue-50 to-white rounded-xl p-4 border border-blue-100 text-center card-hover">
+                            <div class="text-3xl mb-2">🛂</div>
+                            <h4 class="font-bold text-sm">Passeport</h4>
+                            <p class="text-xs text-gray-500">BN-0123456</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-blue-50 to-white rounded-xl p-4 border border-blue-100 text-center card-hover">
+                            <div class="text-3xl mb-2">📝</div>
+                            <h4 class="font-bold text-sm">Visa</h4>
+                            <p class="text-xs text-gray-500">Travail · 2026</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-blue-50 to-white rounded-xl p-4 border border-blue-100 text-center card-hover">
+                            <div class="text-3xl mb-2">📄</div>
+                            <h4 class="font-bold text-sm">Contrat</h4>
+                            <p class="text-xs text-gray-500">Al Salam</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-blue-50 to-white rounded-xl p-4 border border-blue-100 text-center card-hover">
+                            <div class="text-3xl mb-2">🎓</div>
+                            <h4 class="font-bold text-sm">Diplômes</h4>
+                            <p class="text-xs text-gray-500">3 fichiers</p>
+                        </div>
+                    </div>
+                    <button class="w-full bg-benin-green text-white py-2.5 rounded-lg font-semibold">🔑 Déverrouiller avec biométrie</button>
+                </div>
+
+                <!-- Inscription -->
+                <div id="modal-inscription" class="space-y-4">
+                    <p class="text-sm text-gray-600">Inscription au système consulaire complet</p>
+                    <div class="bg-blue-50 rounded-lg p-3 text-sm text-blue-700 flex items-center gap-2">
+                        <span class="w-2 h-2 bg-blue-500 rounded-full dot-pulse"></span> 12 fonctionnalités disponibles
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="col-span-2"><label class="block text-xs text-gray-500 mb-1">N° Passeport</label>
+                            <input type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm bg-green-50" value="BN-0123456">
+                            <p class="text-xs text-green-600 mt-1">✓ Connecté au serveur d'enrôlement</p>
+                        </div>
+                        <div><label class="block text-xs text-gray-500 mb-1">Nom</label><input type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm" value="Koffi Mensah"></div>
+                        <div><label class="block text-xs text-gray-500 mb-1">Téléphone</label><input type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm" placeholder="+965 XXXX"></div>
+                        <div class="col-span-2"><label class="block text-xs text-gray-500 mb-1">📍 GPS</label>
+                            <div class="bg-green-50 rounded-lg px-3 py-2 text-sm text-green-700">29.3759°N, 47.9774°E ✓ Capturée</div>
+                        </div>
+                    </div>
+                    <div class="border-t pt-3">
+                        <h4 class="font-bold text-gray-900 mb-2">🏥 Profil médical</h4>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-xs text-gray-500 mb-1">Groupe</label><select class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"><option>A+</option></select></div>
+                            <div><label class="block text-xs text-gray-500 mb-1">Allergies</label><input type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" placeholder="Aucune"></div>
+                            <div class="col-span-2"><label class="block text-xs text-gray-500 mb-1">Contact urgence</label><input type="text" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" value="+229 97 00 00 01"></div>
+                        </div>
+                    </div>
+                    <button onclick="alert('✅ Inscription validée avec toutes les fonctionnalités activées !')" class="w-full bg-benin-green text-white py-3 rounded-lg font-bold hover:bg-green-700 transition">
+                        ✅ Activer mon compte consulaire
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Loading screen
+        window.addEventListener('load', function () {
+            let progress = 0;
+            const bar = document.getElementById('loadingBar');
+            const interval = setInterval(function () {
+                progress += Math.random() * 12 + 4;
+                if (progress > 100) progress = 100;
+                bar.style.width = progress + '%';
+                if (progress >= 100) {
+                    clearInterval(interval);
+                    setTimeout(function () {
+                        const ls = document.getElementById('loadingScreen');
+                        ls.style.opacity = '0';
+                        setTimeout(function () { ls.style.display = 'none'; }, 500);
+                        initMaps();
+                    }, 400);
+                }
+            }, 150);
+        });
+
+        // Map
+        function initMaps() {
+            const map = L.map('map').setView([29.3759, 47.9774], 11);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+            const markers = [
+                { lat: 29.3759, lng: 47.9774, nom: 'Koffi Mensah 🆘', info: 'Urgence active · A+' },
+                { lat: 29.3650, lng: 48.0100, nom: 'Aminata Diallo 🏥', info: 'Médical · B- · Allergie' },
+                { lat: 29.3800, lng: 47.9600, nom: 'Marie Hountondji', info: 'Active · AB+' },
+                { lat: 29.3000, lng: 47.9000, nom: 'Jean Adandé', info: 'Actif · A-' },
+            ];
+            markers.forEach(m => {
+                const marker = L.circleMarker([m.lat, m.lng], {
+                    radius: 10,
+                    fillColor: m.nom.includes('🆘') ? '#dc2626' : m.nom.includes('🏥') ? '#ea580c' : '#008751',
+                    color: '#fff',
+                    weight: 2,
+                    fillOpacity: 0.9
+                }).addTo(map);
+                marker.bindPopup(`<b>${m.nom}</b><br>${m.info}`);
+            });
+            L.marker([29.3700, 47.9850]).addTo(map).bindPopup('<b>🏛️ Ambassade du Bénin</b>').openPopup();
+        }
+
+        // SOS
+        function simulerUrgence() {
+            if (confirm('🆘 ALERTE D\'URGENCE\n\nEnvoyer votre position GPS, identité biométrique, profil médical et contact famille à l\'ambassade ?')) {
+                alert('🚨 ALERTE TRANSMISE !\n\n📍 Position : 29.3759°N, 47.9774°E\n👤 Identité : Koffi Mensah (BN-0123456)\n🏥 Santé : A+ · Aucune allergie\n📞 Famille : +229 97 00 00 01\n\n✅ Agent diplomatique en route. Intervention < 15 min.');
+            }
+        }
+
+        // Traduction
+        function traduire(dir) {
+            const result = document.getElementById('traductionResult');
+            result.classList.remove('hidden');
+            if (dir === 'fr2ar') {
+                document.getElementById('inputAr').value = 'أنا مواطن بنيني. أحتاج مساعدة بخصوص تأشيرتي.';
+                result.innerHTML = '✅ Traduit en arabe : "أنا مواطن بنيني. أحتاج مساعدة بخصوص تأشيرتي."';
+            } else {
+                document.getElementById('inputFr').value = 'Je suis un citoyen béninois. J\'ai besoin d\'aide pour mon visa.';
+                result.innerHTML = '✅ Traduit en français : "Je suis un citoyen béninois. J\'ai besoin d\'aide pour mon visa."';
+            }
+        }
+
+        function traduireUrgence() {
+            document.getElementById('inputFr').value = 'URGENCE ! J\'ai besoin d\'aide immédiate. Mon adresse est...';
+            document.getElementById('inputAr').value = 'حالة طوارئ! أحتاج مساعدة فورية. عنواني هو...';
+            document.getElementById('traductionResult').classList.remove('hidden');
+            document.getElementById('traductionResult').innerHTML = '🆘 Traduction d\'urgence activée. Montrez ce message aux secours.';
+        }
+
+        // IA
+        function envoyerIA() {
+            const input = document.getElementById('iaInput').value;
+            if (!input) return;
+            const container = document.getElementById('chatContainer');
+            container.innerHTML += `<div class="bg-blue-50 rounded-lg p-3 mb-2 chat-msg"><p class="text-sm"><strong>👤 Vous :</strong> ${input}</p></div>`;
+            setTimeout(() => {
+                container.innerHTML += `<div class="bg-purple-50 rounded-lg p-3 mb-2 chat-msg"><p class="text-sm"><strong>🤖 IA :</strong> J'ai bien reçu votre demande. Je prépare les informations correspondantes. Un agent diplomatique peut également vous assister si nécessaire.</p></div>`;
+                container.scrollTop = container.scrollHeight;
+            }, 1000);
+            document.getElementById('iaInput').value = '';
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // Modal
+        function openModal(type) {
+            const modal = document.getElementById('appModal');
+            const title = document.getElementById('modalTitle');
+            document.querySelectorAll('#modalContent > div').forEach(el => el.classList.add('hidden'));
+            switch (type) {
+                case 'inscription':
+                    title.textContent = '📝 Inscription complète';
+                    document.getElementById('modal-inscription').classList.remove('hidden');
+                    break;
+                case 'ia':
+                    title.textContent = '🤖 Assistant IA consulaire';
+                    document.getElementById('modal-ia').classList.remove('hidden');
+                    break;
+                case 'traduction':
+                    title.textContent = '🌐 Traduction arabe ↔ français';
+                    document.getElementById('modal-traduction').classList.remove('hidden');
+                    break;
+                case 'documents':
+                    title.textContent = '📄 Gestion des documents';
+                    document.getElementById('modal-documents').classList.remove('hidden');
+                    break;
+                case 'plainte':
+                    title.textContent = '⚠️ Déposer une plainte';
+                    document.getElementById('modal-plainte').classList.remove('hidden');
+                    break;
+                case 'coffre':
+                    title.textContent = '🔒 Coffre-fort numérique';
+                    document.getElementById('modal-coffre').classList.remove('hidden');
+                    break;
+                default:
+                    title.textContent = '📝 Inscription';
+                    document.getElementById('modal-inscription').classList.remove('hidden');
+            }
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            document.getElementById('appModal').classList.add('hidden');
+            document.getElementById('appModal').classList.remove('flex');
+            document.body.style.overflow = '';
+        }
+        document.getElementById('appModal').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(a => {
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                const target = document.querySelector(this.getAttribute('href'));
+                if (target) target.scrollIntoView({ behavior: 'smooth' });
+            });
+        });
+    </script>
+</body>
+</html>
